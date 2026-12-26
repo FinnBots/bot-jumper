@@ -1780,6 +1780,7 @@ if(!HEADLESS){
     if(ev.combo){ comboMsg='COMBO '+ev.combo; popMsg='+'+(ev.combo*ev.combo); comboT=1400; popT=1400; }
   }
 
+  function W4(hex,a){ const n=parseInt(String(hex).slice(1,7),16); return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
   function drawBackdrop(){
     const lv=ledgeAt(camTop+VIEW.h*0.5), w=Math.max(0,Math.floor(lv/100)), f=Math.min(1,Math.max(0,(lv%100-90)/10));
     const A=worldOf(lv), B=worldOf(lv+100);
@@ -1795,6 +1796,10 @@ if(!HEADLESS){
       ctx.fillStyle=mixHex(A.rock, top, 0.45);
       ctx.fillRect(20+h1*60, y, 18+hash(k*5)*20, 92); ctx.fillRect(VIEW.w-70-hash(k*7)*60, y+30, 16+hash(k*9)*22, 92);
     }
+    /* THE LOOK (26 Dec 2026): old machinery turning slowly far behind, and a pool of light on Bot 2969. Drawing only. */
+    { const gp=camTop*0.3; for(let k=Math.floor(gp/210)-1;k<Math.floor((gp+VIEW.h)/210)+1;k++){ const gx=hash(k*19+3)*VIEW.w, gy=k*210-gp+90, r=46+hash(k*5+1)*38, n=11, a0=(reduce?0:rt/9000)*(k&1?1:-1);
+        ctx.fillStyle=W4(A.vein,.10); ctx.beginPath(); for(let i=0;i<n*4;i++){ const a=a0+i/(n*4)*Math.PI*2, q=(i%4<2)?r:r*.82; ctx.lineTo(gx+Math.cos(a)*q,gy+Math.sin(a)*q); } ctx.closePath(); ctx.moveTo(gx+r*.4,gy); ctx.arc(gx,gy,r*.4,0,Math.PI*2,true); ctx.fill(); }
+      const lx=s.bot.x+COURSE.botW/2, ly=s.bot.y-camTop, l=ctx.createRadialGradient(lx,ly,8,lx,ly,150); l.addColorStop(0,'rgba(255,214,150,.26)'); l.addColorStop(1,'rgba(255,214,150,0)'); ctx.fillStyle=l; ctx.fillRect(0,ly-150,VIEW.w,300); }
     /* the side walls: rock blocks with glowing veins, full-speed so they read as the shaft */
     for(let k=Math.floor(camTop/16)-1;k<Math.floor((camTop+VIEW.h)/16)+1;k++){
       const y=k*16-camTop, lvk=ledgeAt(k*16), W=worldOf(lvk); if(y+16<=0||y>=VIEW.h) continue;
