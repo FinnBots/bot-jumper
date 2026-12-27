@@ -1454,6 +1454,11 @@ function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.im
   t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
 /* ---- endless platform stream (generated lazily, cached by index) ---------- */
+/* FREE PLAY STARTS GENTLY (26 Dec 2026): 17 people started, 1 was still there after 30 s. The first 24 ledges are wider,
+   the lava sleeps until the Bot has been steered and is higher up, then climbs slowly at first. Still one life.
+   `easy` is set only by a free run; a paid run and every gate call newRun() with nothing and get the game exactly as it was. */
+const EASY = { ledges:24, wider:76, wakeLedge:10, until:60, rise:0.45, leash:300 };
+function ledgeW(s,i){ return COURSE.plW + (s.easy ? Math.round(EASY.wider*Math.max(0,1-i/EASY.ledges)) : 0); }
 function nextCx(prevCx, rnd){
   const half=COURSE.plW/2+8;
   return Math.max(half, Math.min(VIEW.w-half, prevCx+(rnd()*2-1)*COURSE.maxStep));
@@ -1468,14 +1473,14 @@ function genUpTo(s, idx){
     if(r1<share(i,KINDS.moveFrom,KINDS.moveMax)) kind='move';
     else if(r1<share(i,KINDS.moveFrom,KINDS.moveMax)+share(i,KINDS.crumbleFrom,KINDS.crumbleMax)
             && !(prev && prev.kind==='crumble')) kind='crumble';
-    const g={ i, kind, x:s.genCx-COURSE.plW/2, y:COURSE.startY-i*COURSE.vGap, w:COURSE.plW,
+    const w=ledgeW(s,i), g={ i, kind, x:Math.max(0,Math.min(VIEW.w-w, s.genCx-w/2)), y:COURSE.startY-i*COURSE.vGap, w,
               oil:(i%OIL.every===0), got:false, broken:false, spring:false };
     if(kind==='move'){
       const half=COURSE.plW/2;
       g.amp=KINDS.moveAmp[0]+r2*(KINDS.moveAmp[1]-KINDS.moveAmp[0]);
       g.cx0=Math.max(half+g.amp, Math.min(VIEW.w-half-g.amp, s.genCx));
       g.spd=KINDS.moveSpd[0]+r3*(KINDS.moveSpd[1]-KINDS.moveSpd[0]); g.ph=r2*6.283;
-      g.x=g.cx0-half+g.amp*Math.sin(g.ph);
+      g.w=COURSE.plW; g.x=g.cx0-half+g.amp*Math.sin(g.ph);
     }
     if(kind==='solid' && i>=KINDS.springFrom && i>=s.nextSpring){
       g.spring=true; s.nextSpring=i+KINDS.springGap[0]+Math.floor(r3*(KINDS.springGap[1]-KINDS.springGap[0]+1)); }
@@ -1483,8 +1488,9 @@ function genUpTo(s, idx){
   }
 }
 
-function newRun(){
+function newRun(easy){
   const s={
+    easy:easy===true, begun:false,
     phase:'play',            // 'play' | 'dead'
     rnd:mulberry32(COURSE.seed>>>0),
     plats:[], genIdx:-1, genCx:VIEW.w/2,
@@ -1530,15 +1536,17 @@ function stepJump(s, dtMs){
   if(s.comboFloors>0){ s.comboT+=dtMs; if(s.comboT>=COMBO.timeoutMs) endCombo(s,ev,true); }
 
   // lava + meter
-  if(!s.lavaAwake) s.lavaAwake = (s.height>=LAVA.wakeLedge || s.timeMs>=LAVA.wakeMs);
-  if(s.lavaAwake){ s.lavaY -= (LAVA.baseRise + LAVA.accelPerLevel*s.height)*dt;
-    const best=s.plats[s.height]; if(best) s.lavaY=Math.min(s.lavaY, best.y+LAVA.leash); }
+  if(!s.lavaAwake) s.lavaAwake = s.easy ? s.height>=EASY.wakeLedge || (s.begun && (s.begunMs=(s.begunMs||0)+dtMs)>=3*LAVA.wakeMs)
+                                      : (s.height>=LAVA.wakeLedge || s.timeMs>=LAVA.wakeMs);
+  const soft = s.easy ? Math.max(0,1-s.height/EASY.until) : 0;
+  if(s.lavaAwake){ s.lavaY -= (LAVA.baseRise + LAVA.accelPerLevel*s.height)*(1-soft*(1-EASY.rise))*dt;
+    const best=s.plats[s.height]; if(best) s.lavaY=Math.min(s.lavaY, best.y+LAVA.leash+soft*EASY.leash); }
   s.meter=Math.max(0,Math.min(1,s.meter - METER.drainPerSec*dt));
 
   const b=s.bot, BW=COURSE.botW, BH=COURSE.botH;
 
   // steer (works on ground and in air — Doodle-Jump style)
-  const dir=steerDir(s);
+  const dir=steerDir(s); if(dir) s.begun=true;
   if(dir!==0){ b.vx+=dir*STEER.accel*dt; b.face=dir<0?-1:1; }
   else b.vx*=STEER.friction;
   b.vx=Math.max(-STEER.maxVX,Math.min(STEER.maxVX,b.vx));
@@ -1664,7 +1672,8 @@ if(!HEADLESS){
   /* EVERY run the page builds is dealt from today's seed (the daily-seed layer, fb-seed, is in <head>
        so FB_SEED exists before this line runs). A bare newRun() — the old restart() and the run built
        at load — carried on the previous run's stream: the free player never got today's challenge. */
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
+  /* a restart in the middle of a PAID run is a paid run too: never the gentle one */
+  function freshRun(paid){ paid=paid||document.body.classList.contains('mode-paid'); try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(!paid); }
   let s=freshRun();
   let flash=0, camTop=s.bot.y - VIEW.h*0.58;
   // active gates the sim: Free auto-plays (true on load); Paid idles until entry.
@@ -2017,9 +2026,9 @@ if(!HEADLESS){
   }
 
   // ---- engine contract (Paid layer arms/observes a run via these) --------
-  function startRun(){ s=freshRun(); camTop=s.bot.y-VIEW.h*0.58; active=true; flash=0;
+  function startRun(){ s=freshRun(true); camTop=s.bot.y-VIEW.h*0.58; active=true; flash=0;
     rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
-  function idleForPaid(){ s=freshRun(); camTop=s.bot.y-VIEW.h*0.58; active=false; }
+  function idleForPaid(){ s=freshRun(true); camTop=s.bot.y-VIEW.h*0.58; active=false; }
   function resumeFree(){ s=freshRun(); camTop=s.bot.y-VIEW.h*0.58; active=true; }
   window.BotJumperEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:function(){ return s; } };   /* state(): read-only, so gates can see the hero (check-swipe, 2026-11-22) */
 
